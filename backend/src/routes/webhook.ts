@@ -1,9 +1,10 @@
 import { Router } from "express";
 import { EventLog } from "../models/EventLog.js";
+import { asyncHandler } from "../middleware/errors.js";
 
 export const webhookRouter = Router();
 
-webhookRouter.post("/events", async (req, res) => {
+webhookRouter.post("/events", asyncHandler(async (req, res) => {
   const events = Array.isArray(req.body.events) ? req.body.events : [];
   await EventLog.insertMany(
     events.map((event: any) => ({
@@ -19,4 +20,4 @@ webhookRouter.post("/events", async (req, res) => {
     { ordered: false }
   ).catch(() => undefined);
   res.status(202).json({ accepted: events.length });
-});
+}));

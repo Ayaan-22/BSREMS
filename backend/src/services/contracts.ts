@@ -34,19 +34,29 @@ export function startIndexer() {
   if (process.env.PROPERTY_REGISTRY_ADDRESS === undefined) return;
 
   registry.on("PropertyListed", async (id, owner, price, event) => {
-    const block = await event.getBlock();
-    await EventLog.updateOne(
-      { txHash: event.log.transactionHash },
-      {
-        contract: "PropertyRegistry",
-        eventName: "PropertyListed",
-        propertyId: Number(id),
-        args: { id: Number(id), owner, price: price.toString() },
-        blockNumber: block.number,
-        blockTimestamp: new Date(block.timestamp * 1000)
-      },
-      { upsert: true }
-    );
-    await Property.updateOne({ propertyId: Number(id) }, { owner: owner.toLowerCase(), priceWei: price.toString() }, { upsert: true });
+    try {
+      const block = await event.getBlock();
+      await EventLog.updateOne(
+        { txHash: event.log.transactionHash },
+        {
+          contract: "PropertyRegistry",
+          eventName: "PropertyListed",
+          propertyId: Number(id),
+          args: { id: Number(id), owner, price: price.toString() },
+          blockNumber: block.number,
+          blockTimestamp: new Date(block.timestamp * 1000)
+        },
+        { upsert: true }
+      );
+      await Property.updateOne(
+        { propertyId: Number(id) },
+        { owner: owner.toLowerCase(), priceWei: price.toString() },
+        { upsert: true }
+      );
+    } catch (error) {
+      // Contract event callbacks are async; contain rejected RPC/DB work so a
+      // transient indexing failure cannot become an unhandled rejection.
+      console.error("Failed to index PropertyListed event:", error);
+    }
   });
 }

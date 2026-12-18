@@ -1,11 +1,12 @@
 import { Router } from "express";
+import { asyncHandler } from "../middleware/errors.js";
 import { Property } from "../models/Property.js";
 import { EventLog } from "../models/EventLog.js";
 import { redis } from "../config/redis.js";
 
 export const statsRouter = Router();
 
-statsRouter.get("/", async (_req, res) => {
+statsRouter.get("/", asyncHandler(async (_req, res) => {
   const cached = redis.isReady ? await redis.get("bsrems:stats").catch(() => null) : null;
   if (cached) return res.json(JSON.parse(cached));
   const [byStatus, transactionCount] = await Promise.all([
@@ -17,4 +18,4 @@ statsRouter.get("/", async (_req, res) => {
     await redis.set("bsrems:stats", JSON.stringify(payload), { EX: 60 }).catch(() => undefined);
   }
   res.json(payload);
-});
+}));

@@ -4,18 +4,18 @@ import { ethers } from "ethers";
 import jwt from "jsonwebtoken";
 import crypto from "crypto";
 import { User } from "../models/User.js";
-import { validate } from "../middleware/errors.js";
+import { asyncHandler, validate } from "../middleware/errors.js";
 import { authenticate } from "../middleware/auth.js";
 
 export const authRouter = Router();
 
-authRouter.get("/nonce/:address", param("address").isEthereumAddress(), validate, async (req, res) => {
+authRouter.get("/nonce/:address", param("address").isEthereumAddress(), validate, asyncHandler(async (req, res) => {
   const address = req.params.address.toLowerCase();
   const nonce = crypto.randomBytes(16).toString("hex");
   const nonceExpiresAt = new Date(Date.now() + 5 * 60 * 1000);
   await User.updateOne({ address }, { address, nonce, nonceExpiresAt }, { upsert: true });
   res.json({ nonce, message: `Sign in to BSREMS Pro\nNonce: ${nonce}`, expiresAt: nonceExpiresAt.toISOString() });
-});
+}));
 
 authRouter.post(
   "/verify",
@@ -23,7 +23,7 @@ authRouter.post(
   body("signature").isString(),
   body("nonce").isString(),
   validate,
-  async (req, res) => {
+  asyncHandler(async (req, res) => {
     const address = req.body.address.toLowerCase();
     const user = await User.findOne({ address });
     if (!user || user.nonce !== req.body.nonce || !user.nonceExpiresAt || user.nonceExpiresAt < new Date()) {
@@ -37,7 +37,7 @@ authRouter.post(
     await user.save();
     const token = jwt.sign({ sub: address, role: user.role }, process.env.JWT_SECRET || "dev-secret-change-me", { expiresIn: "1h" });
     res.json({ token, address, role: user.role });
-  }
+  })
 );
 
 authRouter.get("/me", authenticate, (req, res) => {

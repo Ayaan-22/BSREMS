@@ -4,6 +4,7 @@ import cors from "cors";
 import express from "express";
 import rateLimit from "express-rate-limit";
 import helmet from "helmet";
+import mongoose from "mongoose";
 import { randomUUID } from "crypto";
 import { connectMongo } from "./config/db.js";
 import { connectRedis } from "./config/redis.js";
@@ -18,6 +19,9 @@ import { startIndexer } from "./services/contracts.js";
 
 const app = express();
 const port = Number(process.env.PORT || 5000);
+if (!Number.isInteger(port) || port < 1 || port > 65535) {
+  throw new Error("PORT must be an integer between 1 and 65535");
+}
 
 app.use(helmet({ crossOriginEmbedderPolicy: false }));
 app.use(cors({ origin: process.env.FRONTEND_URL || "http://localhost:5173", credentials: true }));
@@ -35,14 +39,26 @@ app.use("/api/user", userRouter);
 app.use("/api/stats", statsRouter);
 app.use("/api/admin", adminRouter);
 app.use("/api/webhook", webhookRouter);
-app.get("/api/health", (_req, res) => res.json({ status: "ok", version: "1.0.0" }));
+app.get("/api/health", async (_req, res) => {
+  try {
+    const db = mongoose.connection.db;
+    if (mongoose.connection.readyState !== 1 || !db) {
+      return res.status(503).json({ status: "unavailable", dependency: "mongodb" });
+    }
+
+    await db.admin().ping({ maxTimeMS: 2000 });
+    return res.json({ status: "ok", version: "1.0.0" });
+  } catch {
+    return res.status(503).json({ status: "unavailable", dependency: "mongodb" });
+  }
+});
 app.use(errorHandler);
 
 async function bootstrap() {
   await connectMongo();
   void connectRedis().catch(() => undefined);
   startIndexer();
-  app.listen(port, () => {
+  app.listen(port, "0.0.0.0", () => {
     console.info(`BSREMS Pro API listening on ${port}`);
   });
 }
