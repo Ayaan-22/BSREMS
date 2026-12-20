@@ -19,8 +19,13 @@ export function validateConfig() {
     for (const key of ["MONGODB_URI", "FRONTEND_URL", "SEPOLIA_RPC_URL", "PROPERTY_REGISTRY_ADDRESS", "INDEXER_START_BLOCK"]) {
       if (!process.env[key]) throw new Error("Missing required configuration: " + key);
     }
-    const origin = new URL(process.env.FRONTEND_URL!);
-    if (origin.protocol !== "https:" || origin.origin !== process.env.FRONTEND_URL) {
+    const uri = process.env.MONGODB_URI!;
+    if (!/^mongodb(?:\+srv)?:\/\//.test(uri) || /\s/.test(uri)) {
+      throw new Error("Invalid MONGODB_URI. Paste the MongoDB connection string on one line and URL-encode the password.");
+    }
+    const frontendUrl = process.env.FRONTEND_URL!;
+    const origin = URL.canParse(frontendUrl) ? new URL(frontendUrl) : undefined;
+    if (origin?.protocol !== "https:" || origin.origin !== frontendUrl) {
       throw new Error("FRONTEND_URL must be a single HTTPS origin");
     }
   }

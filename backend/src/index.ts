@@ -6,7 +6,7 @@ import rateLimit from "express-rate-limit";
 import helmet from "helmet";
 import mongoose from "mongoose";
 import { randomUUID } from "crypto";
-import { connectMongo } from "./config/db.js";
+import { connectMongo, MongoStartupError, mongoStartupMessage } from "./config/db.js";
 import { connectRedis } from "./config/redis.js";
 import { errorHandler } from "./middleware/errors.js";
 import { authRouter } from "./routes/auth.js";
@@ -59,7 +59,11 @@ app.use(errorHandler);
 
 async function bootstrap() {
   validateConfig();
-  await retry(connectMongo);
+  try {
+    await retry(connectMongo);
+  } catch (error) {
+    throw new MongoStartupError(mongoStartupMessage(error));
+  }
   void connectRedis().catch(() => undefined);
   const stopIndexer = startIndexer();
   const server = app.listen(port, "0.0.0.0", () => {
@@ -76,8 +80,9 @@ async function bootstrap() {
 }
 
 bootstrap().catch((error) => {
-  const configurationFailure = error instanceof Error && /^(Set JWT_SECRET|Set PIN_UPLOAD_WALLETS|Invalid PIN_UPLOAD_WALLETS|Missing required configuration|FRONTEND_URL|Invalid PROPERTY_REGISTRY_ADDRESS|Invalid INDEXER_)/.test(error.message);
-  console.error("API startup failed:", configurationFailure ? error.message : error instanceof Error ? error.name : "Unknown error");
+  const configurationFailure = error instanceof Error && /^(Set JWT_SECRET|Set PIN_UPLOAD_WALLETS|Invalid PIN_UPLOAD_WALLETS|Missing required configuration|FRONTEND_URL|Invalid MONGODB_URI|Invalid PROPERTY_REGISTRY_ADDRESS|Invalid INDEXER_)/.test(error.message);
+  console.error("API startup failed:", configurationFailure || error instanceof MongoStartupError
+    ? error.message : error instanceof Error ? error.name : "Unknown error");
   process.exit(1);
 });
 
