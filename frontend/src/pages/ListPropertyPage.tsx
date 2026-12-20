@@ -11,7 +11,7 @@ export function ListPropertyPage() {
             List a <em className="text-gradient">property</em>
           </>
         }
-        description="Four steps. Metadata goes to IPFS, the listing goes on-chain, and verifiers take it from there."
+        description="Use your wallet to publish a listing on the configured network."
       />
       <PropertyForm />
     </div>

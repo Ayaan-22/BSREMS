@@ -4,3 +4,5 @@ export const CHAIN_IDS = {
 };
 
 export const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
+
+export const listingChainId = Number(import.meta.env.VITE_CHAIN_ID || CHAIN_IDS.hardhat);

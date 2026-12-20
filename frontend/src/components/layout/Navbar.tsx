@@ -11,6 +11,7 @@ const links = [
   ["List", "/list"],
   ["Dashboard", "/dashboard"],
   ["Escrow", "/escrow"],
+  ["Rentals", "/rental"],
   ["Admin", "/admin"]
 ];
 

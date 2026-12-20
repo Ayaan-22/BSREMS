@@ -1,0 +1,16 @@
+{
+  "network": "sepolia",
+  "deployer": "0xF774CF04B00945173925caD64fDF601fBA9BC2a0",
+  "feeCollector": "0xb22dc9fB2C40B60E44b97aF7d663D49c12Ae5cf2",
+  "admin": "0xb22dc9fB2C40B60E44b97aF7d663D49c12Ae5cf2",
+  "arbiter": "0xa6229AaD8dA47C942bE5ace45b52393fb0E74a8E",
+  "verifier": "0xb22dc9fB2C40B60E44b97aF7d663D49c12Ae5cf2",
+  "chainId": 11155111,
+  "registryStartBlock": 12376672,
+  "contracts": {
+    "PropertyRegistry": "0x12aa71D69Ae56cB6582f8C55C8DF4E13Be435e16",
+    "PropertyToken": "0x7Fb83D1FAb46bf55DcAD49E1B353f9055c77Bd48",
+    "EscrowManager": "0xf1688559073D814aCc460a10B8aA0F3E782e7EFF",
+    "RentalAgreement": "0x934E7E70aff125322a633b15D11092b7f03e88C5"
+  }
+}

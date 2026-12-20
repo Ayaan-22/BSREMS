@@ -37,3 +37,5 @@ logs/
 .idea/
 .DS_Store
 Thumbs.db
+
+/deployments/localhost-flows.json

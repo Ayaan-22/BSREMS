@@ -7,7 +7,9 @@ const eventLogSchema = new mongoose.Schema(
     propertyId: { type: Number, index: true },
     escrowId: { type: Number, index: true },
     args: { type: mongoose.Schema.Types.Mixed },
-    txHash: { type: String, required: true, unique: true },
+    txHash: { type: String, required: true, index: true },
+    eventKey: { type: String, unique: true, sparse: true },
+    logIndex: Number,
     blockNumber: Number,
     blockTimestamp: Date
   },

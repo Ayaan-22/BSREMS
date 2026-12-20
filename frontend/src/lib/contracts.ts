@@ -1,4 +1,6 @@
 export const propertyRegistryAbi = [
+  { type: "function", name: "verifyProperty", stateMutability: "nonpayable", inputs: [{ name: "id", type: "uint256" }], outputs: [] },
+  { type: "function", name: "hasRole", stateMutability: "view", inputs: [{ name: "role", type: "bytes32" }, { name: "account", type: "address" }], outputs: [{ type: "bool" }] },
   {
     type: "function",
     name: "getAllActiveProperties",

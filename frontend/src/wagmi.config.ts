@@ -2,11 +2,13 @@ import { http, createConfig } from "wagmi";
 import { hardhat, sepolia } from "wagmi/chains";
 import { injected, walletConnect } from "wagmi/connectors";
 
+const walletConnectProjectId = import.meta.env.VITE_WALLETCONNECT_PROJECT_ID;
+
 export const wagmiConfig = createConfig({
   chains: [sepolia, hardhat],
   connectors: [
     injected(),
-    walletConnect({ projectId: import.meta.env.VITE_WALLETCONNECT_PROJECT_ID || "dev-project-id" })
+    ...(walletConnectProjectId ? [walletConnect({ projectId: walletConnectProjectId })] : [])
   ],
   transports: {
     [sepolia.id]: http(import.meta.env.VITE_SEPOLIA_RPC_URL),

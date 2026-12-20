@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useReadContract, useWriteContract } from "wagmi";
 import { contracts, propertyRegistryAbi } from "../lib/contracts";
-import { API_URL } from "../lib/constants";
+import { requestJson } from "./useIPFS";
 import type { Property } from "../types/property";
 
 export type Pagination = { page: number; limit: number; total: number; pages: number };
@@ -23,9 +23,7 @@ export type PlatformStats = {
 };
 
 async function getJson<T>(path: string): Promise<T> {
-  const response = await fetch(`${API_URL}${path}`);
-  if (!response.ok) throw new Error(`Request failed: ${path}`);
-  return response.json() as Promise<T>;
+  return requestJson<T>(path);
 }
 
 export function useActiveProperties(offset = 0, limit = 12) {

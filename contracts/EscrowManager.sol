@@ -46,6 +46,14 @@ contract EscrowManager is Initializable, AccessControlUpgradeable, OwnableUpgrad
     IPropertyRegistry public registry;
     PropertyToken public propertyToken;
 
+    // Keep new storage after the original proxy fields.
+    mapping(address => uint256) public withdrawable;
+    mapping(uint256 => uint256) public quotedPrice;
+    mapping(uint256 => uint256) public agreedFeeBps;
+    mapping(address => uint256[]) private walletEscrows;
+    uint256 public constant DISPUTE_GRACE = 30 days;
+
+    event Withdrawal(address indexed account, address indexed recipient, uint256 amount);
     event EscrowCreated(uint256 indexed escrowId, uint256 indexed propertyId, address buyer);
     event FundsDeposited(uint256 indexed escrowId, uint256 amount);
     event EscrowCompleted(uint256 indexed escrowId);
@@ -62,6 +70,12 @@ contract EscrowManager is Initializable, AccessControlUpgradeable, OwnableUpgrad
     error InvalidStatus();
     error NotParticipant();
     error DeadlineActive();
+    error DeadlineExpired();
+
+    /// @custom:oz-upgrades-unsafe-allow constructor
+    constructor() {
+        _disableInitializers();
+    }
 
     /// @notice Initializes escrow manager.
     /// @param admin Admin and arbiter wallet.
@@ -98,9 +112,10 @@ contract EscrowManager is Initializable, AccessControlUpgradeable, OwnableUpgrad
         returns (uint256 escrowId)
     {
         if (propertyId == 0) revert InvalidProperty();
+        if (deadline != 0 && (deadline <= block.timestamp || deadline > block.timestamp + 30 days)) revert DeadlineExpired();
         if (seller == address(0) || seller != registry.ownerOfProperty(propertyId)) revert InvalidProperty();
         if (msg.sender == seller) revert NotParticipant();
-        if (propertyEscrow[propertyId] != 0) revert InvalidStatus();
+        if (propertyEscrow[propertyId] != 0 || registry.statusOf(propertyId) != IPropertyRegistry.PropertyStatus.Active) revert InvalidStatus();
         uint256 price = registry.priceOf(propertyId);
         if (price == 0) revert InvalidAmount();
 
@@ -116,8 +131,9 @@ contract EscrowManager is Initializable, AccessControlUpgradeable, OwnableUpgrad
             buyerApproved: false,
             sellerApproved: false
         });
-        propertyEscrow[propertyId] = escrowId;
-        registry.escrowLock(propertyId);
+        walletEscrows[msg.sender].push(escrowId);
+        quotedPrice[escrowId] = price;
+        agreedFeeBps[escrowId] = platformFeePercent;
         emit EscrowCreated(escrowId, propertyId, msg.sender);
         if (msg.value > 0) _deposit(escrowId, msg.value);
     }
@@ -133,6 +149,7 @@ contract EscrowManager is Initializable, AccessControlUpgradeable, OwnableUpgrad
     function approveDeal(uint256 escrowId) external whenNotPaused nonReentrant {
         Escrow storage escrow = _escrow(escrowId);
         if (escrow.status != EscrowStatus.Active) revert InvalidStatus();
+        if (block.timestamp >= escrow.deadline) revert DeadlineExpired();
         if (msg.sender == escrow.buyer) escrow.buyerApproved = true;
         else if (msg.sender == escrow.seller) escrow.sellerApproved = true;
         else revert NotParticipant();
@@ -152,6 +169,7 @@ contract EscrowManager is Initializable, AccessControlUpgradeable, OwnableUpgrad
     function raiseDispute(uint256 escrowId) external whenNotPaused {
         Escrow storage escrow = _escrow(escrowId);
         if (escrow.status != EscrowStatus.Active) revert InvalidStatus();
+        if (block.timestamp >= escrow.deadline) revert DeadlineExpired();
         if (msg.sender != escrow.buyer && msg.sender != escrow.seller) revert NotParticipant();
         escrow.status = EscrowStatus.Disputed;
         emit EscrowDisputed(escrowId, msg.sender);
@@ -163,6 +181,7 @@ contract EscrowManager is Initializable, AccessControlUpgradeable, OwnableUpgrad
     function resolveDispute(uint256 escrowId, bool releaseToSeller) external onlyRole(ARBITER_ROLE) whenNotPaused nonReentrant {
         Escrow storage escrow = _escrow(escrowId);
         if (escrow.status != EscrowStatus.Disputed) revert InvalidStatus();
+        if (block.timestamp >= escrow.deadline + DISPUTE_GRACE) revert DeadlineExpired();
         if (releaseToSeller) _releaseFunds(escrowId);
         else _refund(escrowId);
         emit DisputeResolved(escrowId, releaseToSeller);
@@ -170,18 +189,30 @@ contract EscrowManager is Initializable, AccessControlUpgradeable, OwnableUpgrad
 
     /// @notice Cancels pending escrow or refunds an expired active escrow.
     /// @param escrowId Escrow id.
-    function cancelEscrow(uint256 escrowId) external whenNotPaused nonReentrant {
+    function cancelEscrow(uint256 escrowId) external nonReentrant {
         Escrow storage escrow = _escrow(escrowId);
         if (msg.sender != escrow.buyer && msg.sender != escrow.seller) revert NotParticipant();
         if (escrow.status == EscrowStatus.Pending) {
             escrow.status = EscrowStatus.Cancelled;
-            propertyEscrow[escrow.propertyId] = 0;
             emit EscrowCancelled(escrowId);
             return;
         }
-        if (escrow.status != EscrowStatus.Active) revert InvalidStatus();
-        if (block.timestamp <= escrow.deadline) revert DeadlineActive();
+        if (escrow.status == EscrowStatus.Disputed) {
+            if (block.timestamp < escrow.deadline + DISPUTE_GRACE) revert DeadlineActive();
+        } else {
+            if (escrow.status != EscrowStatus.Active) revert InvalidStatus();
+            if (block.timestamp < escrow.deadline) revert DeadlineActive();
+        }
         _refund(escrowId);
+    }
+
+    function withdrawTo(address payable recipient) external nonReentrant {
+        uint256 amount = withdrawable[msg.sender];
+        if (amount == 0 || recipient == address(0)) revert InvalidAmount();
+        withdrawable[msg.sender] = 0;
+        (bool ok,) = recipient.call{value: amount}("");
+        require(ok, "withdrawal failed");
+        emit Withdrawal(msg.sender, recipient, amount);
     }
 
     /// @notice Withdraws accrued platform fees.
@@ -222,7 +253,13 @@ contract EscrowManager is Initializable, AccessControlUpgradeable, OwnableUpgrad
         Escrow storage escrow = _escrow(escrowId);
         if (msg.sender != escrow.buyer) revert NotParticipant();
         if (escrow.status != EscrowStatus.Pending) revert InvalidStatus();
-        if (amount != registry.priceOf(escrow.propertyId)) revert InvalidAmount();
+        if (block.timestamp >= escrow.deadline) revert DeadlineExpired();
+        if (amount == 0 || amount != quotedPrice[escrowId] || amount != registry.priceOf(escrow.propertyId)) revert InvalidAmount();
+        if (registry.ownerOfProperty(escrow.propertyId) != escrow.seller) revert InvalidProperty();
+        if (propertyEscrow[escrow.propertyId] != 0) revert InvalidStatus();
+        propertyEscrow[escrow.propertyId] = escrowId;
+        registry.escrowLock(escrow.propertyId);
+        walletEscrows[escrow.seller].push(escrowId);
         escrow.amount = amount;
         escrow.status = EscrowStatus.Active;
         escrow.depositedAt = block.timestamp;
@@ -234,13 +271,12 @@ contract EscrowManager is Initializable, AccessControlUpgradeable, OwnableUpgrad
         if (escrow.status != EscrowStatus.Active && escrow.status != EscrowStatus.Disputed) revert InvalidStatus();
         escrow.status = EscrowStatus.Completed;
         propertyEscrow[escrow.propertyId] = 0;
-        uint256 fee = (escrow.amount * platformFeePercent) / FEE_DENOMINATOR;
+        uint256 fee = (escrow.amount * agreedFeeBps[escrowId]) / FEE_DENOMINATOR;
         uint256 sellerAmount = escrow.amount - fee;
         accruedFees += fee;
         registry.transferPropertyOwnership(escrow.propertyId, escrow.buyer);
-        propertyToken.mintDeed(escrow.buyer, escrow.propertyId, "ipfs://deed-metadata-pending");
-        (bool ok,) = escrow.seller.call{value: sellerAmount}("");
-        require(ok, "seller transfer failed");
+        propertyToken.mintDeed(escrow.buyer, escrow.propertyId, registry.metadataOf(escrow.propertyId));
+        withdrawable[escrow.seller] += sellerAmount;
         emit EscrowCompleted(escrowId);
     }
 
@@ -250,9 +286,16 @@ contract EscrowManager is Initializable, AccessControlUpgradeable, OwnableUpgrad
         escrow.amount = 0;
         escrow.status = EscrowStatus.Refunded;
         propertyEscrow[escrow.propertyId] = 0;
-        (bool ok,) = escrow.buyer.call{value: amount}("");
-        require(ok, "refund failed");
+        registry.escrowUnlock(escrow.propertyId);
+        withdrawable[escrow.buyer] += amount;
         emit EscrowRefunded(escrowId);
+    }
+
+    function recentEscrows(address wallet) external view returns (uint256[] memory ids) {
+        uint256[] storage records = walletEscrows[wallet];
+        uint256 size = records.length > 20 ? 20 : records.length;
+        ids = new uint256[](size);
+        for (uint256 i; i < size; i++) ids[i] = records[records.length - 1 - i];
     }
 
     function _escrow(uint256 escrowId) internal view returns (Escrow storage escrow) {

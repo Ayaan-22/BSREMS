@@ -1,0 +1,28 @@
+services:
+  - type: web
+    name: bsrems-pro-api
+    runtime: node
+    plan: free
+    numInstances: 1
+    buildCommand: npm exec --yes --package=pnpm@11.25.0 -- pnpm --filter bsrems-pro-backend install --frozen-lockfile --prod=false && npm exec --yes --package=pnpm@11.25.0 -- pnpm --filter bsrems-pro-backend build
+    startCommand: node backend/dist/index.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: MONGODB_URI
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: SEPOLIA_RPC_URL
+        sync: false
+      - key: PROPERTY_REGISTRY_ADDRESS
+        sync: false
+      - key: INDEXER_START_BLOCK
+        sync: false
+      - key: INDEXER_CHAIN_ID
+        value: "11155111"

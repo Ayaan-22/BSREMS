@@ -15,6 +15,8 @@ contract PropertyToken is ERC721, ERC721URIStorage, ERC721Royalty, AccessControl
     uint256 public nextTokenId;
     mapping(uint256 => uint256) public propertyToToken;
 
+    error DeedIsSettlementReceipt();
+
     event DeedMinted(uint256 indexed tokenId, uint256 indexed propertyId, address indexed to);
     event TokenContractPaused(address indexed account);
     event TokenContractUnpaused(address indexed account);
@@ -44,12 +46,13 @@ contract PropertyToken is ERC721, ERC721URIStorage, ERC721Royalty, AccessControl
         require(propertyToToken[propertyId] == 0, "deed exists");
         tokenId = ++nextTokenId;
         propertyToToken[propertyId] = tokenId;
-        _safeMint(to, tokenId);
+        // Settlement credits the recorded buyer and does not call recipient code.
+        _mint(to, tokenId);
         _setTokenURI(tokenId, uri);
         emit DeedMinted(tokenId, propertyId, to);
     }
 
-    /// @notice Pauses token transfers and minting.
+    /// @notice Pauses deed minting.
     function pause() external onlyRole(DEFAULT_ADMIN_ROLE) {
         _pause();
         emit TokenContractPaused(msg.sender);
@@ -62,6 +65,7 @@ contract PropertyToken is ERC721, ERC721URIStorage, ERC721Royalty, AccessControl
     }
 
     function _update(address to, uint256 tokenId, address auth) internal override(ERC721) whenNotPaused returns (address) {
+        if (_ownerOf(tokenId) != address(0)) revert DeedIsSettlementReceipt();
         return super._update(to, tokenId, auth);
     }
 

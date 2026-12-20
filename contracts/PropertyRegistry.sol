@@ -14,6 +14,8 @@ contract PropertyRegistry is Initializable, AccessControlUpgradeable, PausableUp
     bytes32 public constant AGENT_ROLE = keccak256("AGENT_ROLE");
     bytes32 public constant ESCROW_ROLE = keccak256("ESCROW_ROLE");
 
+    bytes32 public constant RENTAL_ROLE = keccak256("RENTAL_ROLE");
+
     enum PropertyStatus {
         Active,
         UnderContract,
@@ -35,6 +37,8 @@ contract PropertyRegistry is Initializable, AccessControlUpgradeable, PausableUp
     mapping(address => uint256[]) public ownerProperties;
     mapping(uint256 => bool) public verifiedProperties;
     uint256 public propertyCount;
+    mapping(uint256 => address) private lockHolder;
+    mapping(uint256 => uint256) private ownerPosition;
 
     event PropertyListed(uint256 indexed id, address indexed owner, uint256 price);
     event PropertyUpdated(uint256 indexed id, uint256 newPrice, PropertyStatus status);
@@ -51,8 +55,13 @@ contract PropertyRegistry is Initializable, AccessControlUpgradeable, PausableUp
     error NotTransferable();
     error InvalidPage();
 
+    /// @custom:oz-upgrades-unsafe-allow constructor
+    constructor() {
+        _disableInitializers();
+    }
+
     /// @notice Initializes the upgradeable registry.
-    /// @param admin Address receiving admin, verifier, agent, and escrow roles.
+    /// @param admin Address receiving admin, verifier, and agent roles.
     function initialize(address admin) public initializer {
         require(admin != address(0), "admin required");
         __AccessControl_init();
@@ -86,6 +95,7 @@ contract PropertyRegistry is Initializable, AccessControlUpgradeable, PausableUp
             createdAt: block.timestamp,
             updatedAt: block.timestamp
         });
+        ownerPosition[propertyId] = ownerProperties[msg.sender].length;
         ownerProperties[msg.sender].push(propertyId);
         emit PropertyListed(propertyId, msg.sender, price);
     }
@@ -99,6 +109,9 @@ contract PropertyRegistry is Initializable, AccessControlUpgradeable, PausableUp
         if (property.status == PropertyStatus.Sold || property.status == PropertyStatus.UnderContract) revert NotTransferable();
         if (bytes(ipfsHash).length == 0) revert InvalidMetadata();
         if (price == 0) revert InvalidPrice();
+        if (keccak256(bytes(property.ipfsMetadataHash)) != keccak256(bytes(ipfsHash))) {
+            verifiedProperties[id] = false;
+        }
         property.ipfsMetadataHash = ipfsHash;
         property.price = price;
         property.status = PropertyStatus.Active;
@@ -172,6 +185,11 @@ contract PropertyRegistry is Initializable, AccessControlUpgradeable, PausableUp
         return properties[id].owner;
     }
 
+    function metadataOf(uint256 id) external view returns (string memory) {
+        _requireProperty(id);
+        return properties[id].ipfsMetadataHash;
+    }
+
     /// @notice Returns the current property price.
     /// @param id Property id.
     /// @return price Price in wei.
@@ -191,10 +209,38 @@ contract PropertyRegistry is Initializable, AccessControlUpgradeable, PausableUp
     /// @notice Locks an active property for escrow.
     /// @param id Property id.
     function escrowLock(uint256 id) external onlyRole(ESCROW_ROLE) whenNotPaused {
+        _lock(id);
+    }
+
+    function rentalLock(uint256 id) external onlyRole(RENTAL_ROLE) whenNotPaused {
+        _lock(id);
+    }
+
+    function _lock(uint256 id) private {
         _requireProperty(id);
         Property storage property = properties[id];
         if (property.status != PropertyStatus.Active) revert NotTransferable();
+        lockHolder[id] = msg.sender;
         property.status = PropertyStatus.UnderContract;
+        property.updatedAt = block.timestamp;
+        emit PropertyUpdated(id, property.price, property.status);
+    }
+
+    /// @notice Returns a cancelled or refunded property to the active market.
+    function escrowUnlock(uint256 id) external onlyRole(ESCROW_ROLE) {
+        _unlock(id);
+    }
+
+    function rentalUnlock(uint256 id) external onlyRole(RENTAL_ROLE) {
+        _unlock(id);
+    }
+
+    function _unlock(uint256 id) private {
+        _requireProperty(id);
+        Property storage property = properties[id];
+        if (property.status != PropertyStatus.UnderContract || lockHolder[id] != msg.sender) revert NotTransferable();
+        delete lockHolder[id];
+        property.status = PropertyStatus.Active;
         property.updatedAt = block.timestamp;
         emit PropertyUpdated(id, property.price, property.status);
     }
@@ -206,11 +252,20 @@ contract PropertyRegistry is Initializable, AccessControlUpgradeable, PausableUp
         _requireProperty(id);
         require(to != address(0), "to required");
         Property storage property = properties[id];
-        if (property.status != PropertyStatus.UnderContract) revert NotTransferable();
+        if (property.status != PropertyStatus.UnderContract || lockHolder[id] != msg.sender) revert NotTransferable();
+        delete lockHolder[id];
         address from = property.owner;
         property.owner = to;
         property.status = PropertyStatus.Sold;
         property.updatedAt = block.timestamp;
+        uint256[] storage previous = ownerProperties[from];
+        uint256 index = ownerPosition[id];
+        if (index >= previous.length || previous[index] != id) revert InvalidProperty();
+        uint256 lastId = previous[previous.length - 1];
+        previous[index] = lastId;
+        ownerPosition[lastId] = index;
+        previous.pop();
+        ownerPosition[id] = ownerProperties[to].length;
         ownerProperties[to].push(id);
         emit OwnershipTransferred(id, from, to);
         emit PropertyUpdated(id, property.price, property.status);

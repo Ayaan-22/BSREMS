@@ -1,12 +1,14 @@
 import { Scale } from "lucide-react";
-import { EmptyState } from "../common/EmptyState";
+import { AgreementLookup } from "../common/AgreementLookup";
 import { Card, CardTitle } from "../ui/Card";
 
 export function DisputePanel() {
   return (
-    <Card>
-      <CardTitle icon={<Scale className="h-4 w-4" />}>Disputes</CardTitle>
-      <EmptyState icon={<Scale className="h-6 w-6" />} title="No active disputes" hint="Disputed escrows show up here for an arbiter to resolve." />
+    <Card className="space-y-4">
+      <CardTitle icon={<Scale className="h-4 w-4" />}>Dispute resolution</CardTitle>
+      <p className="text-sm text-muted">Open an agreement by ID to review its status. The arbiter wallet can resolve an active dispute from the agreement page.</p>
+      <AgreementLookup kind="escrow" />
+      <AgreementLookup kind="rental" />
     </Card>
   );
 }

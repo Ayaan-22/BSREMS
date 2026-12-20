@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 import { Logo } from "./Logo";
 
 const columns: Array<[string, Array<[string, string]>]> = [
-  ["Marketplace", [["Browse listings", "/browse"], ["List a property", "/list"], ["Escrow", "/escrow"]]],
+  ["Marketplace", [["Browse listings", "/browse"], ["List a property", "/list"], ["Escrow", "/escrow"], ["Rentals", "/rental"]]],
   ["Account", [["Dashboard", "/dashboard"], ["Admin console", "/admin"]]]
 ];
 

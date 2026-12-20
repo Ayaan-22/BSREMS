@@ -6,6 +6,7 @@ import { EthAmount } from "../components/common/EthAmount";
 import { IPFSImage } from "../components/common/IPFSImage";
 import { Skeleton } from "../components/common/Skeleton";
 import { DeedCard } from "../components/property/DeedCard";
+import { StartEscrow } from "../components/escrow/StartEscrow";
 import { RentalForm } from "../components/rental/RentalForm";
 import { StatusPill, VerifiedPill } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
@@ -155,13 +156,12 @@ export function PropertyPage() {
                 <span className="flex items-center gap-1.5 text-slate-200"><KeyRound className="h-4 w-4 text-gold" /> ERC-721</span>
               </div>
             </div>
-            <Button className="w-full" size="lg">Buy with escrow</Button>
-            <Button className="mt-3 w-full" variant="secondary">Edit listing</Button>
+            {property?.propertyId && <StartEscrow propertyId={BigInt(property.propertyId)} />}
           </Card>
 
           <Card>
             <CardTitle icon={<Calendar className="h-4 w-4" />}>Rent this property</CardTitle>
-            <RentalForm />
+            {property?.propertyId && <RentalForm propertyId={BigInt(property.propertyId)} />}
           </Card>
 
           <div>

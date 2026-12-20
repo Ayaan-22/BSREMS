@@ -38,13 +38,13 @@ pnpm deploy:local
 pnpm seed
 ```
 
-Hardhat listens at `http://127.0.0.1:8545` on chain ID `31337`. Deployment writes addresses to `deployments/localhost.json`. Seeding submits transactions to the registry with placeholder IPFS references. Run it after starting the API if you want the API's live listener to see the new events.
+Hardhat listens at `http://127.0.0.1:8545` on chain ID `31337`. Deployment writes addresses to `deployments/localhost.json`. Seeding submits transactions to the registry with placeholder IPFS references. The API indexes confirmed events from its configured starting block, including events produced while it was offline.
 
 ### API and frontend
 
-Start MongoDB locally. The API defaults to `mongodb://127.0.0.1:27017/bsrems_pro`. Redis is optional and defaults to `redis://127.0.0.1:6379`. When the cache is unavailable, the API reads statistics directly from MongoDB. Restart the API after restoring Redis to reconnect the cache.
+Start MongoDB locally. The API defaults to `mongodb://127.0.0.1:27017/bsrems_pro`. Redis is optional and defaults to `redis://127.0.0.1:6379` in development. The API reads statistics directly from MongoDB when Redis is unavailable and reconnects in the background.
 
-Create `backend/.env` with a unique `JWT_SECRET`, `SEPOLIA_RPC_URL=http://127.0.0.1:8545` (the backend also uses this setting for local RPC), and `PROPERTY_REGISTRY_ADDRESS` set to the deployed registry address. Set `MONGODB_URI` and `REDIS_URL` if your services use different connection settings. For development without Pinata, leave `PINATA_JWT` unset to use placeholder IDs.
+Create `backend/.env` with a random `JWT_SECRET` of at least 32 bytes, `SEPOLIA_RPC_URL=http://127.0.0.1:8545` (the backend also uses this setting for local RPC), and `PROPERTY_REGISTRY_ADDRESS` and `INDEXER_START_BLOCK` set to the registry address and `registryStartBlock` in the deployment file. Set `MONGODB_URI` and `REDIS_URL` if your services use different connection settings. For development without Pinata, leave `PINATA_JWT` unset to use placeholder IDs.
 
 Create `frontend/.env.local` with the corresponding addresses from the deployment file:
 
@@ -86,7 +86,6 @@ The default UI is `http://localhost:5173` and the API health endpoint is `http:/
 | `GET /api/auth/nonce/:address`, `POST /api/auth/verify` | Wallet challenge and JWT issuance |
 | `POST /api/properties/metadata`, `POST /api/properties/ipfs/upload` | JWT-protected IPFS writes. Uploads use multipart field `file`. |
 | `GET /api/admin/queue` | Verification queue for API users with the verifier or admin role |
-| `POST /api/webhook/events` | Development event ingestion accepting an `events` array. Keep this endpoint off public networks. |
 
 ## Checks and Sepolia
 
@@ -97,6 +96,14 @@ pnpm frontend:build
 pnpm --dir backend exec tsc --noEmit
 ```
 
-For a Sepolia deployment, set `PRIVATE_KEY` and `SEPOLIA_RPC_URL` in the root `.env`. Run `pnpm deploy:sepolia`, then configure the frontend and backend with the addresses from `deployments/sepolia.json`. Set `VITE_SEPOLIA_RPC_URL` if the frontend needs an explicit browser-safe RPC URL. The optional `pnpm verify:sepolia` command uses `ETHERSCAN_API_KEY`. Review the output for each contract because the script logs individual verification failures and continues.
+For a Sepolia deployment, set `PRIVATE_KEY`, `SEPOLIA_RPC_URL`, `CONTRACT_ADMIN`, and `CONTRACT_ARBITER` in the root `.env`. Use distinct wallets for deployment, administration, and arbitration. Run `pnpm deploy:sepolia`, then configure the frontend and backend with the addresses from `deployments/sepolia.json`. Set `VITE_SEPOLIA_RPC_URL` if the frontend needs an explicit browser-safe RPC URL. The optional `pnpm verify:sepolia` command uses `ETHERSCAN_API_KEY`. Review the output for each contract because the script checks every contract and exits with an error if any verification fails.
+
+For the cloud settings and release checks, see [DEPLOYMENT.md](DEPLOYMENT.md).
+
+## Escrow and rentals
+
+- A buyer funds escrow from a listing. Both participants can approve before the deadline. A dispute goes to the arbiter, and the buyer can claim a refund if the arbitration window expires. Proceeds and refunds accrue as credits and can be withdrawn to a selected recipient.
+- An owner offers rental terms to a named tenant, who accepts them on-chain before the start date and funds the deposit. Rent is payable in 30-day periods during the agreement. A tenant who ends early pays 25% of the deposit to the landlord. The landlord can end early without keeping a penalty. Dispute closure and expired rental completion are available from the rental detail page.
+- The wallet's latest agreements appear on the Escrow and Rentals pages. Use an agreement ID to open an older agreement. Deed tokens are non-transferable receipts for the recorded settlement.
 
 The root package declares MIT in its metadata. This checkout has no standalone license text.

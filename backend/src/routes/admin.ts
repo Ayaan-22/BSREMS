@@ -14,9 +14,7 @@ adminRouter.get("/queue", requireRole("verifier", "admin"), asyncHandler(async (
 }));
 
 adminRouter.post("/properties/:id/verify", requireRole("verifier", "admin"), param("id").isMongoId(), validate, asyncHandler(async (req, res) => {
-  const property = await Property.findByIdAndUpdate(req.params.id, { verified: true }, { new: true }).lean();
-  if (!property) return res.status(404).json({ error: "Property not found" });
-  res.json(property);
+  return res.status(409).json({ error: "Verify through PropertyRegistry. The API indexes the confirmed transaction." });
 }));
 
 adminRouter.patch(
@@ -26,13 +24,13 @@ adminRouter.patch(
   body("role").isIn(["user", "verifier", "arbiter", "admin"]),
   validate,
   asyncHandler(async (req, res) => {
-    const address = req.params.address.toLowerCase();
-    const user = await User.findOneAndUpdate({ address }, { address, role: req.body.role }, { upsert: true, new: true }).lean();
-    res.json(user);
+    const address = (req.params.address as string).toLowerCase();
+    const user = await User.findOneAndUpdate({ address }, { address, role: req.body.role }, { upsert: true, returnDocument: "after" }).lean();
+    res.json({ address: user?.address, role: user?.role });
   })
 );
 
 adminRouter.get("/chain-role/:address", param("address").isEthereumAddress(), validate, asyncHandler(async (req, res) => {
-  const address = req.params.address.toLowerCase();
+  const address = (req.params.address as string).toLowerCase();
   res.json({ address, hasAdminAccess: await addressHasAdminAccess(address) });
 }));
