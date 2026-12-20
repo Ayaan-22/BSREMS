@@ -10,6 +10,7 @@ import { PropertyGrid } from "../components/property/PropertyGrid";
 import { Button } from "../components/ui/Button";
 import { usePlatformStats, usePropertySearch } from "../hooks/usePropertyRegistry";
 import { shortenAddress } from "../lib/utils";
+import { listingChainName } from "../lib/constants";
 import { propertyTitle, trackSpotlight } from "../lib/visuals";
 import type { Property } from "../types/property";
 
@@ -36,7 +37,7 @@ export function HomePage() {
       <section className="relative grid items-center gap-14 pt-6 lg:grid-cols-[1.1fr_.9fr] lg:pt-12">
         <div>
           <p className="eyebrow animate-fade-up">
-            <Sparkles className="h-3.5 w-3.5" /> Real estate protocol · Live on chain 31337
+            <Sparkles className="h-3.5 w-3.5" /> Real estate protocol · {listingChainName}
           </p>
           <h1 className="mt-6 animate-fade-up font-display text-[3.4rem] leading-[0.95] tracking-tight text-white [animation-delay:80ms] sm:text-7xl lg:text-[5.6rem]">
             Property,

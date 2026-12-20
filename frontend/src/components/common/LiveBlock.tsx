@@ -1,10 +1,10 @@
 import { useBlockNumber } from "wagmi";
-import { hardhat } from "wagmi/chains";
+import { listingChainId } from "../../lib/constants";
 import { cn } from "../../lib/utils";
 
-/** Latest block on the local chain, polled live. Shows "offline" if the node is down. */
+/** Latest block on the configured network. */
 export function useLiveBlock() {
-  return useBlockNumber({ chainId: hardhat.id, watch: true, query: { refetchInterval: 4000, retry: false } });
+  return useBlockNumber({ chainId: listingChainId, query: { refetchInterval: 12000, retry: false } });
 }
 
 export function LiveBlock({ className }: { className?: string }) {

@@ -1,5 +1,6 @@
 import { MouseEvent, useRef } from "react";
 import { cn } from "../../lib/utils";
+import { listingChainName } from "../../lib/constants";
 import { coverFor, propertyTitle } from "../../lib/visuals";
 import type { Property } from "../../types/property";
 import { AddressBadge } from "../common/AddressBadge";
@@ -38,7 +39,7 @@ export function DeedCard({ property, className }: { property?: Property; classNa
           </div>
           <div className="absolute bottom-4 left-4 right-4">
             <p className="font-display text-3xl leading-none text-white">{propertyTitle(property)}</p>
-            <p className="mt-2 font-mono text-[11px] text-slate-300">TOKEN #{String(property?.propertyId ?? 1).padStart(4, "0")} · CHAIN 31337</p>
+            <p className="mt-2 font-mono text-[11px] text-slate-300">TOKEN #{String(property?.propertyId ?? 1).padStart(4, "0")} · {listingChainName}</p>
           </div>
         </div>
         <div className="flex items-center justify-between gap-3 px-2 pb-1 pt-4">
