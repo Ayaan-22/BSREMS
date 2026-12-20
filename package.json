@@ -4,6 +4,8 @@
   "private": true,
   "license": "MIT",
   "scripts": {
+    "build": "pnpm --filter bsrems-pro-backend build",
+    "start": "node backend/dist/index.js",
     "compile": "hardhat compile",
     "test": "hardhat test",
     "coverage": "hardhat coverage",
