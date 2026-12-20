@@ -38,9 +38,15 @@ export async function addressHasAdminAccess(address: string) {
   return verifier || admin;
 }
 
-export function startIndexer() {
+export function startIndexer({
+  onDemand,
+  withDatabase
+}: {
+  onDemand: boolean;
+  withDatabase: (job: () => Promise<void>) => Promise<void>;
+}) {
   const registryAddress = process.env.PROPERTY_REGISTRY_ADDRESS;
-  if (!registryAddress) return () => undefined;
+  if (!registryAddress) return { requestSync() {}, async stop() {} };
 
   const rpc = provider();
   const registry = new ethers.Contract(registryAddress, registryAbi, rpc);
@@ -52,13 +58,15 @@ export function startIndexer() {
   let timer: NodeJS.Timeout | undefined;
   let failures = 0;
   let deploymentChecked = false;
+  let inFlight: Promise<void> | undefined;
+  let nextAttemptAt = 0;
 
   async function syncBatch() {
     const network = await rpc.getNetwork();
     if (network.chainId !== BigInt(expectedChainId)) throw new Error("Indexer chain ID mismatch");
     if (!deploymentChecked) {
       if (await rpc.getCode(registryAddress!) === "0x") throw new Error("Registry contract missing");
-      await Promise.all([Property.init(), EventLog.init()]);
+      if (!onDemand) await Promise.all([Property.init(), EventLog.init()]);
       deploymentChecked = true;
     }
     const cursor = await IndexCursor.findOneAndUpdate(
@@ -134,24 +142,42 @@ export function startIndexer() {
   }
 
   async function tick() {
-    if (stopped) return;
     let wait = 12_000;
     try {
-      if (await syncBatch()) wait = 250;
+      await withDatabase(async () => {
+        const deadline = Date.now() + 20_000;
+        let more = false;
+        do {
+          if (stopped) break;
+          more = await syncBatch();
+        } while (onDemand && more && !stopped && Date.now() < deadline);
+        if (more) wait = onDemand ? 1000 : 250;
+      });
       failures = 0;
     } catch (error) {
       failures++;
       wait = Math.min(300_000, 3000 * 2 ** Math.min(failures - 1, 8)) + Math.random() * 500;
       const kind = error instanceof Error && error.message.startsWith("Indexer") ? error.message : error instanceof Error ? error.name : "Unknown error";
-      console.warn(`Indexer batch failed (${kind}); retry in ${Math.ceil(wait / 1000)}s (attempt ${failures})`);
+      const retry = onDemand ? "retry on a request after" : "retry in";
+      console.warn(`Indexer batch failed (${kind}); ${retry} ${Math.ceil(wait / 1000)}s (attempt ${failures})`);
     }
-    if (!stopped) timer = setTimeout(() => void tick(), wait);
+    nextAttemptAt = Date.now() + wait;
+    if (!onDemand && !stopped) timer = setTimeout(requestSync, Math.ceil(wait));
   }
 
-  void tick();
-  return () => {
-    stopped = true;
-    clearTimeout(timer);
-    rpc.destroy();
+  function requestSync() {
+    if (stopped || inFlight || (onDemand && Date.now() < nextAttemptAt)) return;
+    inFlight = tick().finally(() => { inFlight = undefined; });
+  }
+
+  if (!onDemand) requestSync();
+  return {
+    requestSync,
+    async stop() {
+      stopped = true;
+      clearTimeout(timer);
+      await inFlight;
+      rpc.destroy();
+    }
   };
 }

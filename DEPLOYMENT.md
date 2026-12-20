@@ -49,3 +49,11 @@ pnpm exec hardhat run scripts/test-sepolia-flows.ts --network sepolia
 ```
 
 Review `deployments/sepolia-flows.json` for the outcome and per-step transaction hashes. If a live run stops partway, inspect its receipts and contract state before taking any retry action. The suite refuses to overwrite a prior live report. For time-dependent expiry scenarios use the local Hardhat tests. The automated agreement suite tests contracts and wallet signatures. The browser wallet walkthrough is a separate check.
+
+### Railway Free: index on demand
+
+Railway deployments default to `INDEXER_MODE=on-demand`. Requests for listings, portfolios, stats, or admin data start a bounded background catch-up. The health endpoint checks MongoDB but does not start indexing. Between requests the indexer sends no scheduled RPC calls, the MongoDB pool closes after 30 idle seconds, and the optional Redis cache is skipped in this mode.
+
+Keep the same MongoDB database, chain ID, registry address, and deployment start block. Catch-up resumes at the persisted checkpoint, preserves the configured confirmation delay, and retries failed batches on later requests. API responses can show older data until confirmed events have been processed. If a backlog cannot finish in one catch-up window, subsequent requests continue it. A changed checkpoint or missing historical RPC data requires operator review.
+
+Deploy Logs should show `Registry indexing mode: on-demand`, and a healthy `/api/health` should report `"indexerMode": "on-demand"`. Use Railway metrics to verify that the service actually sleeps and usage falls. Open pages that poll the API, other clients, and external monitors can still keep it awake. Hosts that need background indexing can explicitly set `INDEXER_MODE=continuous`.

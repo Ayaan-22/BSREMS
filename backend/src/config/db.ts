@@ -28,7 +28,11 @@ export function mongoStartupMessage(error: unknown): string {
   return "MongoDB connection failed. Check the Atlas connection string and deployment network access.";
 }
 
-export async function connectMongo() {
+export async function connectMongo({ managedIndexes = false } = {}) {
   const uri = process.env.MONGODB_URI || "mongodb://127.0.0.1:27017/bsrems_pro";
-  await mongoose.connect(uri, { serverSelectionTimeoutMS: 5000, bufferCommands: false });
+  await mongoose.connect(uri, {
+    serverSelectionTimeoutMS: 5000,
+    bufferCommands: false,
+    ...(managedIndexes ? { autoCreate: false, autoIndex: false } : {})
+  });
 }

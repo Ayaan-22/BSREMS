@@ -12,6 +12,22 @@ export function uploadWallets() {
   return (process.env.PIN_UPLOAD_WALLETS ?? "").split(",").map((wallet) => wallet.trim().toLowerCase()).filter(Boolean);
 }
 
+export function indexerOnDemand() {
+  const mode = process.env.INDEXER_MODE;
+  if (mode !== undefined && mode !== "on-demand" && mode !== "continuous") {
+    throw new Error("Invalid INDEXER_MODE: use on-demand or continuous");
+  }
+  return mode === undefined ? Boolean(process.env.RAILWAY_ENVIRONMENT_ID) : mode === "on-demand";
+}
+
+export function mongoIdleTimeout() {
+  const value = Number(process.env.MONGO_IDLE_MS ?? 30000);
+  if (!Number.isSafeInteger(value) || value < 1000 || value > 300000) {
+    throw new Error("Invalid MONGO_IDLE_MS: use an integer from 1000 to 300000");
+  }
+  return value;
+}
+
 export function validateConfig() {
   jwtSecret();
   const production = process.env.NODE_ENV === "production";
